@@ -20,10 +20,10 @@ delT = 10; % [s] % time step for filter
 %% Initialization for Dynamics
 % EKF must be initialized with estimate of the total state and covariance
 
-% ???? Use initial condition as initial state estimate?
+% Use initial condition as initial state estimate
 xhat0_plus = [6678; 0; 0; r0*sqrt(mu/r0^3)];
-% ???? How do I determine a good P_plus0?
-P0_plus = eye(4);
+% Used same covariance as Kate for LKF
+P0_plus = diag([1,1e-6,1,1e-6]);
 
 % Initialize for loop
 xhat_plus = xhat0_plus;
