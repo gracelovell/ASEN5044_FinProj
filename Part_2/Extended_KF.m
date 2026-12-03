@@ -28,6 +28,8 @@ P0_plus = eye(4);
 % Initialize for loop
 xhat_plus = xhat0_plus;
 P_plus = P0_plus;
+% xhat_plus = "x hat k plus"
+% P_plus = "P k plus"
 
 % Length of time vector
 tlength = length(tvec)-1;
@@ -81,6 +83,7 @@ for k = 1:tlength
     
     % Extract the final state and transpose back to a column vector
     xhat_min = x_out(end, :)';
+    % xhat_min = "x hat k+1 minus"
     
     % Update estimation error covariance
     
@@ -97,10 +100,11 @@ for k = 1:tlength
              A_k23 0 A_k43 0];
     
     % F_k = "F tilde k"
-    F_k = expm(delT * A_k);
+    F_k = eye(4) + delT * A_k;
     
     % Update covariance
     P_min = F_k * P_plus * F_k' + Om*Q_EKF*Om';
+    % P_min = "P k+1 minus"
     
     % Measurement update/correction step for time k+1:
     
@@ -112,7 +116,7 @@ for k = 1:tlength
         P_plus    = P_min;
     else
         % Start sequential update from the predicted prior
-        xhat_temp = xhat_min;
+        xhat_temp = xhat_min; % temp = temporary
         P_temp    = P_min;
         
         % Determine if 1 or 2 stations are visible
@@ -172,3 +176,52 @@ plot(tvec(2:end),xhatHist(4,:))
 title('Filtered Y Velocity')
 
 %% Next up: figure out how to initialize P, get simulated truth runs from Kate, do NEES and NIS, tune
+
+% What has been done so far here:
+
+% Initializing the EKF with an initial state estimate and state estimation
+% error covariance (not 100% what these should be.)
+
+% Computing the positions and velocities of the ground stations at all 
+% times.
+
+% The filter loop
+% Use ode45 to propagate the nonlinear dynamics just one time step forward
+% from the initial estimate xhat0 (or from the latest estimate for the following 
+% iterations, which is technically xhat k). I made a function file from 
+% your nonlinear dyanmics function to call here. This gives us xhat_k+1.
+% Then we have to use the current guess xhat k, instead of the
+% nominal state, to compute the jacobian F tilde = I + delT*A tilde. 
+% The distance to Earth r is a part of this, so we compute r and then 
+% A tilde and F tilde. Then we can compute the new covariance P for time k+1 which
+% is a function of F_tilde k, P k plus, Omega, and Q_EKF. Q_EKF is the
+% filter process covariance which we will tune. For now I set it equal to
+% Q_true, the real process covariance that we would not know if this was a
+% real system. The ideal Q_EKF does not equal Q_true, but it might be a
+% good place to start.
+% Then the measurements must be simulated to compare to the real
+% measurements, so we can compute the innovation. The current approach is
+% to extract the visible stations from the real measurement, then simulate
+% a measurement for those stations. I think kate may have done it
+% differently, so i need to compare/fix.
+
+% In this code, I use the real data given by the prof to compare. In the
+% monte carlo sims, I would use the truth data that kate simulated. The
+% prof given data will not be used until the last part, Q6, after tuning.
+
+% What does it mean to do 200 monte carlo runs? 
+% Put filter loop in an outer loop from 1:200, and each time, generate a
+% new set of "truth data" by running the  nonlinear dynamics and injecting
+% new process noise. This is what Kate already did, so we will use her
+% "truth data". Then simulate the measurement of this data, injecting
+% sensor noise too. The measurements are what the filter then accesses to
+% compute the innovation. Then you collect the estimation errors and
+% covariances at the end of each run. By estimation errors, I mean 
+% e_x,k = truth state at k - estimated state at k = x_k - xhat k plus
+% and
+% e_y,k = actual measurement at k - filter's guess of measurement at k 
+% = y_k - yhat k minus
+% Then, the NEES and NIS tests are performed using these
+% NEES: epsilon_x,k = e_x,k' * inv(P_k plus) * e_x,k
+% NIS: epsilon_y,k = e_y,k' * inv(S_k) * e_y,k [FROM SLIDE 12, LEC 27]
+% where S_k = H_k*P_k_minus*H_k' + R
