@@ -20,10 +20,10 @@ delT = 10; % [s] % time step for filter
 %% Initialization for Dynamics
 % EKF must be initialized with estimate of the total state and covariance
 
-% ???? Use initial condition as initial state estimate?
+% Use initial condition as initial state estimate
 xhat0_plus = [6678; 0; 0; r0*sqrt(mu/r0^3)];
-% ???? How do I determine a good P_plus0?
-P0_plus = eye(4);
+% Used same covariance as Kate for LKF
+P0_plus = diag([1,1e-6,1,1e-6]);
 
 % Initialize for loop
 xhat_plus = xhat0_plus;
@@ -154,21 +154,23 @@ for k = 1:tlength
 
         % Compute innovation
         e_y = y_actual - yhat_min;
-        % Angle wrapping on phi
+        % Angle wrapping on phi, row 3 if 1 station, or rows 3 and 6 for 2 station cases
         for m = 1:num_vis
             phi_idx = 3*m; 
             e_y(phi_idx) = atan2(sin(e_y(phi_idx)), cos(e_y(phi_idx)));
         end
 
-        % Innovation covariance, NIS per dimension
+        % Innovation covariance at k+1
         S_kp1 = H_kp1 * P_min * H_kp1' + R_kp1;
         
-        % Kalman gain
+        % Kalman gain at k+1
         K_kp1     = (P_min * H_kp1') / S_kp1;
 
         % Update estimate and covariance
+        % "x hat k+1 plus"
         xhat_plus = xhat_min + K_kp1 * e_y;
-        P_plus    = (eye(4) - K_kp1 * H_kp1) * P_min;
+        % "P k+1 plus"
+        P_plus    = (eye(4) - K_kp1 * H_kp1) * P_min; 
 
     end
     % Store state estimate and covariance histories
@@ -179,16 +181,16 @@ end
 %% Plot
 figure
 subplot(2,2,1)
-plot(tvec(2:end),xhatHist(1,:))
+plot(tvec,xhatHist(1,:))
 title('Filtered X Position')
 subplot(2,2,2)
-plot(tvec(2:end),xhatHist(2,:))
+plot(tvec,xhatHist(2,:))
 title('Filtered X Velocity')
 subplot(2,2,3)
-plot(tvec(2:end),xhatHist(3,:))
+plot(tvec,xhatHist(3,:))
 title('Filtered Y Position')
 subplot(2,2,4)
-plot(tvec(2:end),xhatHist(4,:))
+plot(tvec,xhatHist(4,:))
 title('Filtered Y Velocity')
 
 %% Next up: figure out how to initialize P, get simulated truth runs from Kate, do NEES and NIS, tune
@@ -196,12 +198,13 @@ title('Filtered Y Velocity')
 % What has been done so far here:
 
 % Initializing the EKF with an initial state estimate and state estimation
-% error covariance (not 100% what these should be.)
+% error covariance. Use given initial state as initial estimate, and use
+% Kate's error covariance.
 
 % Computing the positions and velocities of the ground stations at all 
 % times.
 
-% The filter loop
+% The filter loop:
 % Use ode45 to propagate the nonlinear dynamics just one time step forward
 % from the initial estimate xhat0 (or from the latest estimate for the following 
 % iterations, which is technically xhat k). I made a function file from 
@@ -218,8 +221,12 @@ title('Filtered Y Velocity')
 % Then the measurements must be simulated to compare to the real
 % measurements, so we can compute the innovation. The current approach is
 % to extract the visible stations from the real measurement, then simulate
-% a measurement for those stations. I think kate may have done it
-% differently, so i need to compare/fix.
+% a measurement for those stations. Sometimes, there is one and sometimes
+% there is 2, depending on the size of it, the size of yhat_min and H_kp1
+% changes. This is handled by looping through the stations to build
+% yhat_min and H_kp1. The innovation and Kalman gain are a different
+% size depending on the number of visible stations. However, the matrix
+% math works to ensure either size can be used to update P and xhat.
 
 % In this code, I use the real data given by the prof to compare. In the
 % monte carlo sims, I would use the truth data that kate simulated. The
@@ -230,7 +237,7 @@ title('Filtered Y Velocity')
 % new set of "truth data" by running the  nonlinear dynamics and injecting
 % new process noise. This is what Kate already did, so we will use her
 % "truth data". Then simulate the measurement of this data, injecting
-% sensor noise too. The measurements are what the filter then accesses to
+% sensor noise too. Kate did this. The measurements are what the filter then accesses to
 % compute the innovation. Then you collect the estimation errors and
 % covariances at the end of each run. By estimation errors, I mean 
 % e_x,k = truth state at k - estimated state at k = x_k - xhat k plus

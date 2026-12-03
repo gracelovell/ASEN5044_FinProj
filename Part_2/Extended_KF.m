@@ -154,13 +154,13 @@ for k = 1:tlength
 
         % Compute innovation
         e_y = y_actual - yhat_min;
-        % Angle wrapping on phi
+        % Angle wrapping on phi, row 3 if 1 station, or rows 3 and 6 for 2 station cases
         for m = 1:num_vis
             phi_idx = 3*m; 
             e_y(phi_idx) = atan2(sin(e_y(phi_idx)), cos(e_y(phi_idx)));
         end
 
-        % Innovation covariance, NIS per dimension
+        % Innovation covariance at k+1
         S_kp1 = H_kp1 * P_min * H_kp1' + R_kp1;
         
         % Kalman gain at k+1
@@ -198,12 +198,13 @@ title('Filtered Y Velocity')
 % What has been done so far here:
 
 % Initializing the EKF with an initial state estimate and state estimation
-% error covariance (not 100% what these should be.)
+% error covariance. Use given initial state as initial estimate, and use
+% Kate's error covariance.
 
 % Computing the positions and velocities of the ground stations at all 
 % times.
 
-% The filter loop
+% The filter loop:
 % Use ode45 to propagate the nonlinear dynamics just one time step forward
 % from the initial estimate xhat0 (or from the latest estimate for the following 
 % iterations, which is technically xhat k). I made a function file from 
@@ -220,8 +221,12 @@ title('Filtered Y Velocity')
 % Then the measurements must be simulated to compare to the real
 % measurements, so we can compute the innovation. The current approach is
 % to extract the visible stations from the real measurement, then simulate
-% a measurement for those stations. I think kate may have done it
-% differently, so i need to compare/fix.
+% a measurement for those stations. Sometimes, there is one and sometimes
+% there is 2, depending on the size of it, the size of yhat_min and H_kp1
+% changes. This is handled by looping through the stations to build
+% yhat_min and H_kp1. The innovation and Kalman gain are a different
+% size depending on the number of visible stations. However, the matrix
+% math works to ensure either size can be used to update P and xhat.
 
 % In this code, I use the real data given by the prof to compare. In the
 % monte carlo sims, I would use the truth data that kate simulated. The
@@ -232,7 +237,8 @@ title('Filtered Y Velocity')
 % new set of "truth data" by running the  nonlinear dynamics and injecting
 % new process noise. This is what Kate already did, so we will use her
 % "truth data". Then simulate the measurement of this data, injecting
-% sensor noise too. The measurements are what the filter then accesses to
+% sensor noise too. Kate did this. The measurements are what the filter 
+% then accesses to
 % compute the innovation. Then you collect the estimation errors and
 % covariances at the end of each run. By estimation errors, I mean 
 % e_x,k = truth state at k - estimated state at k = x_k - xhat k plus
