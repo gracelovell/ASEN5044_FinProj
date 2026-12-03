@@ -171,4 +171,4 @@ subplot(2,2,4)
 plot(tvec(2:end),xhatHist(4,:))
 title('Filtered Y Velocity')
 
-%% Next up: get simulated truth runs from Kate, do NEES and NIS, tune
+%% Next up: figure out how to initialize P, get simulated truth runs from Kate, do NEES and NIS, tune
