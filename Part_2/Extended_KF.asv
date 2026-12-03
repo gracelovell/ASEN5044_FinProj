@@ -37,6 +37,8 @@ tlength = length(tvec)-1;
 % Initialize history matrices
 xhatHist = zeros(4, tlength);
 PHist = zeros(4, 4, tlength);
+xhatHist(:,1) = xhat_plus;
+PHist(:,:,1) = P_plus;
 
 % Time invariant matrices
 % Define guess for Q_EKF, will tune later
@@ -79,6 +81,7 @@ for k = 1:tlength
     tspan = [t_k, t_kp1];
     
     % Propagate the nonlinear dynamics from xhat_k_plus
+    % Function file nonlin_dynam is in this folder
     [~, x_out] = ode45(@(t, x) nonlin_dynam(mu, x), tspan, xhat_plus, options);
     
     % Extract the final state and transpose back to a column vector
@@ -115,15 +118,20 @@ for k = 1:tlength
         xhat_plus = xhat_min;
         P_plus    = P_min;
     else
-        % Start sequential update from the predicted prior
-        xhat_temp = xhat_min; % temp = temporary
-        P_temp    = P_min;
         
-        % Determine if 1 or 2 stations are visible
-        num_vis = size(y_curr, 2);
+        num_vis = size(y_curr,2); % 1 or 2 visible stations
+        m_k = 3 * num_vis; % 3 or 6 total measurement
+
+        % Preallocate stacked vectors/matrices for this time step
+        y_actual = zeros(m_k, 1);
+        yhat_min = zeros(m_k, 1); % "y hat k+1 minus"
+        H_kp1    = zeros(m_k, 4); % "H k+1"
+        R_kp1    = kron(eye(num_vis), Rtrue); % 3x3 or 6x6 block-diagonal R
         
         for m = 1:num_vis
-            y_actual = y_curr(1:3, m); % [rho; rhodot; phi] for station m
+            idx = (3*(m-1) + 1):(3*m); % if m = 1 (1 stations visible), 
+            % idx = 1:3. if m = 2 (2 visible), idx = 4:6
+            y_actual(idx) = y_curr(1:3, m); % [rho; rhodot; phi] for station m
             st_id  = y_curr(4, m);   % Determine station ID
             
             % Get observer position/velocity for the stations we know
@@ -133,31 +141,39 @@ for k = 1:tlength
             Obs_y_pos_k = Obs_y_pos(st_id, k+1);
             Obs_y_vel_k = Obs_y_vel(st_id, k+1);
 
-            % Compute predicted measurement h(xhat_temp)
-            [yhat_min, H_k] = nonlin_meas(Obs_x_pos_k,Obs_x_vel_k,Obs_y_pos_k,Obs_y_vel_k,xhat_temp);
-
-            % Compute innovation with angle wrapping on phi
-            e_y = y_actual - yhat_min;
-            e_y(3) = atan2(sin(e_y(3)), cos(e_y(3)));
-
-            % Update kalman gain
-            K_k = (P_temp * H_k') / (H_k * P_temp * H_k' + Rtrue);
-            % ???? Do we get to use Rtrue?
+            % Compute predicted measurement and jacobian H
+            % Function file nonin_meas is in this folder
+            [yhat_min_m, H_m] = nonlin_meas(Obs_x_pos_k,Obs_x_vel_k,Obs_y_pos_k,Obs_y_vel_k,xhat_min);
             
-            % Update state estimate
-            xhat_temp = xhat_temp + K_k * e_y;
-            
-            % Update covariance
-            P_temp = (eye(4) - K_k*H_k)*P_temp;
+            % Assign the predicted measurement for station m to 1:3 or 4:6
+            % of yhat_min
+            yhat_min(idx) = yhat_min_m;
+            % Repeat for H
+            H_kp1(idx,:) = H_m;
         end
-        
-        xhat_plus = xhat_temp;
-        P_plus    = P_temp;
-    end
 
+        % Compute innovation
+        e_y = y_actual - yhat_min;
+        % Angle wrapping on phi
+        for m = 1:num_vis
+            phi_idx = 3*m; 
+            e_y(phi_idx) = atan2(sin(e_y(phi_idx)), cos(e_y(phi_idx)));
+        end
+
+        % Innovation covariance, NIS per dimension
+        S_kp1 = H_kp1 * P_min * H_kp1' + R_kp1;
+        
+        % Kalman gain
+        K_kp1     = (P_min * H_kp1') / S_kp1;
+
+        % Update estimate and covariance
+        xhat_plus = xhat_min + K_kp1 * e_y;
+        P_plus    = (eye(4) - K_kp1 * H_kp1) * P_min;
+
+    end
     % Store state estimate and covariance histories
-    xhatHist(:, k) = xhat_plus;
-    PHist(:, :, k) = P_plus;
+    xhatHist(:, k+1) = xhat_plus;
+    PHist(:, :, k+1) = P_plus;
 end
 
 %% Plot
@@ -224,4 +240,4 @@ title('Filtered Y Velocity')
 % Then, the NEES and NIS tests are performed using these
 % NEES: epsilon_x,k = e_x,k' * inv(P_k plus) * e_x,k
 % NIS: epsilon_y,k = e_y,k' * inv(S_k) * e_y,k [FROM SLIDE 12, LEC 27]
-% where S_k = 
+% where S_k = H_k*P_k_minus*H_k' + R
