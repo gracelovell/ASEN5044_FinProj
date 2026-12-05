@@ -1,20 +1,24 @@
-function [meas, H] = nonlin_meas_UKF(xs,vxs,ys,vys,xhat)
+function gamma_mat = nonlin_meas_UKF(xs,vxs,ys,vys,chi_mat)
 
-phi = atan2(xhat(3) - ys, xhat(1) - xs);
-rho = sqrt((xhat(1) - xs)^2 + (xhat(3) - ys)^2);
-rhodot = ((xhat(1) - xs)*(xhat(2) - vxs) + (xhat(3) - ys)*(xhat(4) - vys))/rho;
+% INPUTS
+% chi_mat = matrix of sigma points, n x num_sig
 
-meas = [rho; rhodot; phi];
+% OUTPUT
+% gamma_mat = matrix of predicted measurements from sigma points, p x num_sig
+% where p is number of elements per measurement, p = 3
 
-H11 = (xhat(1) - xs)/rho;
-H13 = (xhat(3) - ys)/rho;
-H21 = (xhat(2) - vxs)/rho - (rhodot*(xhat(1) - xs))/rho^2;
-H22 = (xhat(1) - xs)/rho;
-H23 = (xhat(4) - vys)/rho - (rhodot*(xhat(3) - ys))/rho^2;
-H31 = -(xhat(3) - ys)/rho^2;
-H33 = (xhat(1) - xs)/rho^3;
+[~,num_sig] = size(chi_mat);
+gamma_mat = zeros(3,num_sig);
 
-H = [H11 0 H13 0;
-     H21 H22 H23 H13;
-     H31 0 H33 0];
+for i = 1:num_sig
+    phi = atan2(chi_mat(3,i) - ys, chi_mat(1,i) - xs);
+    rho = sqrt((chi_mat(1,i) - xs)^2 + (chi_mat(3,i) - ys)^2);
+    rhodot = ((chi_mat(1,i) - xs)*(chi_mat(2,i) - vxs) + (chi_mat(3,i) - ys)*(chi_mat(4,i) - vys))/rho;
+    
+    gamma = [rho; rhodot; phi];
+    
+    gamma_mat(:,i) = gamma;
+end
+
+
 
