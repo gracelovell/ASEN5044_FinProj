@@ -195,6 +195,7 @@ title('Filtered Y Velocity')
 
 %% Next up: figure out how to initialize P, get simulated truth runs from Kate, do NEES and NIS, tune
 
+
 % What has been done so far here:
 
 % Initializing the EKF with an initial state estimate and state estimation
@@ -249,3 +250,23 @@ title('Filtered Y Velocity')
 % NEES: epsilon_x,k = e_x,k' * inv(P_k plus) * e_x,k
 % NIS: epsilon_y,k = e_y,k' * inv(S_k) * e_y,k [FROM SLIDE 12, LEC 27]
 % where S_k = H_k*P_k_minus*H_k' + R
+
+
+%% Hadley notes
+% need to make EKF into a function: run_EKF from 
+% y_truth: noisy stacked measurements, 
+% visible_history: list of observed station indices
+% t_sim: time vector, N+1
+% Q_KF: assumed process-noise covariance
+% returns:
+% delta_x_hat_minus
+%delta_x_hat_plus
+% P_minus
+% P_plus
+% x_hat_plus
+% innovation_history
+% S_history
+
+% then:
+% get truth data from kate: y_truth,visible_history, t_sim, and Q_KF
+% then run EKF on data lof: y_data, vis_data, t_vec, Q_KF_final
