@@ -1,0 +1,352 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<html>
+<head>
+<META http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<!--
+This HTML was auto-generated from MATLAB code.
+To make changes, update the MATLAB code and republish this document.
+      -->
+<title>Pt1_SimNonlinear</title>
+<meta name="generator" content="MATLAB 26.1">
+<link rel="schema.DC" href="http://purl.org/dc/elements/1.1/">
+<meta name="DC.date" content="2026-11-20">
+<meta name="DC.source" content="Pt1_SimNonlinear.m">
+<style type="text/css">
+html,body,div,span,applet,object,iframe,h1,h2,h3,h4,h5,h6,p,blockquote,pre,a,abbr,acronym,address,big,cite,code,del,dfn,em,font,img,ins,kbd,q,s,samp,small,strike,strong,tt,var,b,u,i,center,dl,dt,dd,ol,ul,li,fieldset,form,label,legend,table,caption,tbody,tfoot,thead,tr,th,td{margin:0;padding:0;border:0;outline:0;font-size:100%;vertical-align:baseline;background:transparent}body{line-height:1}ol,ul{list-style:none}blockquote,q{quotes:none}blockquote:before,blockquote:after,q:before,q:after{content:'';content:none}:focus{outine:0}ins{text-decoration:none}del{text-decoration:line-through}table{border-collapse:collapse;border-spacing:0}
+
+html { min-height:100%; margin-bottom:1px; }
+html body { height:100%; margin:0px; font-family:Arial, Helvetica, sans-serif; font-size:10px; color:#000; line-height:140%; background:#fff none; overflow-y:scroll; }
+html body td { vertical-align:top; text-align:left; }
+
+h1 { padding:0px; margin:0px 0px 25px; font-family:Arial, Helvetica, sans-serif; font-size:1.5em; color:#d55000; line-height:100%; font-weight:normal; }
+h2 { padding:0px; margin:0px 0px 8px; font-family:Arial, Helvetica, sans-serif; font-size:1.2em; color:#000; font-weight:bold; line-height:140%; border-bottom:1px solid #d6d4d4; display:block; }
+h3 { padding:0px; margin:0px 0px 5px; font-family:Arial, Helvetica, sans-serif; font-size:1.1em; color:#000; font-weight:bold; line-height:140%; }
+
+a { color:#005fce; text-decoration:none; }
+a:hover { color:#005fce; text-decoration:underline; }
+a:visited { color:#004aa0; text-decoration:none; }
+
+p { padding:0px; margin:0px 0px 20px; }
+img { padding:0px; margin:0px 0px 20px; border:none; }
+p img, pre img, tt img, li img, h1 img, h2 img { margin-bottom:0px; }
+
+ul { padding:0px; margin:0px 0px 20px 23px; list-style:square; }
+ul li { padding:0px; margin:0px 0px 7px 0px; }
+ul li ul { padding:5px 0px 0px; margin:0px 0px 7px 23px; }
+ul li ol li { list-style:decimal; }
+ol { padding:0px; margin:0px 0px 20px 0px; list-style:decimal; }
+ol li { padding:0px; margin:0px 0px 7px 23px; list-style-type:decimal; }
+ol li ol { padding:5px 0px 0px; margin:0px 0px 7px 0px; }
+ol li ol li { list-style-type:lower-alpha; }
+ol li ul { padding-top:7px; }
+ol li ul li { list-style:square; }
+
+.content { font-size:1.2em; line-height:140%; padding: 20px; }
+
+pre, code { font-size:12px; }
+tt { font-size: 1.2em; }
+pre { margin:0px 0px 20px; }
+pre.codeinput { padding:10px; border:1px solid #d3d3d3; background:#f7f7f7; }
+pre.codeoutput { padding:10px 11px; margin:0px 0px 20px; color:#4c4c4c; }
+pre.error { color:red; }
+
+@media print { pre.codeinput, pre.codeoutput { word-wrap:break-word; width:100%; } }
+
+span.keyword { color:#0000FF }
+span.comment { color:#228B22 }
+span.string { color:#A020F0 }
+span.untermstring { color:#B20000 }
+span.syscmd { color:#B28C00 }
+span.typesection { color:#A0522D }
+
+.footer { width:auto; padding:10px 0px; margin:25px 0px 0px; border-top:1px dotted #878787; font-size:0.8em; line-height:140%; font-style:italic; color:#878787; text-align:left; float:none; }
+.footer p { margin:0px; }
+.footer a { color:#878787; }
+.footer a:hover { color:#878787; text-decoration:underline; }
+.footer a:visited { color:#878787; }
+
+table th { padding:7px 5px; text-align:left; vertical-align:middle; border: 1px solid #d6d4d4; font-weight:bold; }
+table td { padding:7px 5px; text-align:left; vertical-align:top; border:1px solid #d6d4d4; }
+
+
+
+
+
+  </style>
+</head>
+<body>
+<div class="content">
+<h2>Contents</h2>
+<div>
+<ul>
+<li>
+<a href="#2">Simulating Nonlinear Dynamics</a>
+</li>
+<li>
+<a href="#3">Simulating Nonlinear Measurements</a>
+</li>
+<li>
+<a href="#4">Functions</a>
+</li>
+</ul>
+</div>
+<pre class="codeinput">clc
+clear
+close <span class="string">all</span>
+</pre>
+<h2 id="2">Simulating Nonlinear Dynamics</h2>
+<p>givens</p>
+<pre class="codeinput">mu = 398600; <span class="comment">%km^3/s</span>
+r0 = sqrt(6678^2 + 0^2);
+
+x0 = [6678; 0; 0; r0*sqrt(mu/r0^3)];
+
+<span class="comment">% simulate nonlinear dynamics</span>
+tspan = [0 14000];
+options = odeset(<span class="string">'RelTol'</span>, 1e-10, <span class="string">'AbsTol'</span>, 1e-12);
+[t, x_vec] = ode45(@(t, x) nonlin_dynam(mu, x), tspan, x0, options);
+
+<span class="comment">% plot results</span>
+figure(1)
+
+<span class="comment">% X coordinate</span>
+subplot(4, 1, 1)
+plot(t, x_vec(:, 1), LineWidth=1.5)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"X (km)"</span>)
+
+<span class="comment">% Xdot coordinate</span>
+subplot(4, 1, 2)
+plot(t, x_vec(:, 2), LineWidth=1.5)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"Xdot (km/s)"</span>)
+
+subplot(4, 1, 3)
+plot(t, x_vec(:, 3), LineWidth=1.5)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"Y (km)"</span>)
+
+subplot(4, 1, 4)
+plot(t, x_vec(:, 4), LineWidth=1.5)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"Ydot (km/s)"</span>)
+</pre>
+<img vspace="5" hspace="5" src="Pt1_SimNonlinear_01.png" alt=""> <h2 id="3">Simulating Nonlinear Measurements</h2>
+<p>givens</p>
+<pre class="codeinput">Re = 6378; <span class="comment">%km</span>
+we = 2*pi/86400; <span class="comment">% rad/s</span>
+
+<span class="comment">% Simulate observer locations</span>
+Obs_x_pos = zeros(12, length(t)); <span class="comment">% vector to hold observer X positions</span>
+Obs_x_vel = zeros(12, length(t)); <span class="comment">% vector to hold observer X velocities</span>
+Obs_y_pos = zeros(12, length(t)); <span class="comment">% vector to hold observer Y positions</span>
+Obs_y_vel = zeros(12, length(t)); <span class="comment">% vector to hold observer Y velocities</span>
+
+theta_0 = zeros(12, 1); <span class="comment">% vector to hold initial theta for each observer</span>
+<span class="keyword">for</span> i = 1:12
+    theta_0(i) = (i - 1)*pi/6;
+    Obs_x_pos(i, :) = Re*cos(theta_0(i) + we*t);
+    Obs_y_pos(i, :) = Re*sin(theta_0(i) + we*t);
+    Obs_x_vel(i, :) = -we* Obs_y_pos(i, :);
+    Obs_y_vel(i, :) = we * Obs_x_pos(i, :);
+<span class="keyword">end</span>
+
+<span class="comment">% simulate measurement data</span>
+rho = zeros(12, length(t)); <span class="comment">% vector to store rho measurements</span>
+rho_dot = zeros(12, length(t)); <span class="comment">% vector to store rho dot measurements</span>
+phi = zeros(12, length(t)); <span class="comment">% vector to store phi dot measurements</span>
+theta = zeros(12, length(t)); <span class="comment">% vector to store theta</span>
+vis_ID = zeros(12, length(t)); <span class="comment">% vector to store visible station IDS</span>
+
+<span class="keyword">for</span> i = 1:12
+    <span class="keyword">for</span> j = 1:length(t)
+        theta(i, j) = atan2(Obs_y_pos(i, j), Obs_x_pos(i, j));
+        phi(i, j) = atan2(x_vec(j, 3)' - Obs_y_pos(i, j), x_vec(j, 1)' - Obs_x_pos(i, j));
+
+        angle_diff = atan2(sin(phi(i, j) - theta(i, j)), cos(phi(i, j) - theta(i, j)));
+
+        <span class="keyword">if</span> angle_diff &lt; -pi/2 || angle_diff &gt; pi/2
+            rho(i, j) = NaN;
+            rho_dot(i, j) = NaN;
+            phi(i, j) = NaN;
+            vis_ID(i, j) = NaN;
+
+        <span class="keyword">else</span>
+            rho(i, j) = sqrt((x_vec(j, 1)' - Obs_x_pos(i, j))^2 + (x_vec(j, 3)' - Obs_y_pos(i, j))^2);
+            rho_dot(i, j) = ((x_vec(j, 1)' - Obs_x_pos(i, j))*(x_vec(j, 2)' - Obs_x_vel(i, j)) + (x_vec(j, 3)' - Obs_y_pos(i, j))* (x_vec(j, 4)' - Obs_y_vel(i, j)) )/rho(i,j);
+            vis_ID(i, j) = i;
+        <span class="keyword">end</span>
+    <span class="keyword">end</span>
+
+<span class="keyword">end</span>
+
+<span class="comment">% plot nonlinear measurements</span>
+figure(2)
+
+subplot(4, 1, 1)
+scatter(t, rho)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"rho(i) (km)"</span>)
+
+subplot(4, 1, 2)
+scatter(t, rho_dot)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"rhodot(i) (km/s)"</span>)
+
+subplot(4, 1, 3)
+scatter(t, phi)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"phi(i) (rads)"</span>)
+
+subplot(4, 1, 4)
+scatter(t, vis_ID)
+xlabel(<span class="string">"Time (secs)"</span>)
+ylabel(<span class="string">"Visible Station ID"</span>)
+</pre>
+<img vspace="5" hspace="5" src="Pt1_SimNonlinear_02.png" alt=""> <h2 id="4">Functions</h2>
+<p>function for ode45 to integrate</p>
+<pre class="codeinput">
+<span class="keyword">function</span>[x_dot] = nonlin_dynam(mu, x)
+
+x_dot = [x(2)
+    -mu*x(1)/((sqrt(x(1)^2 + x(3)^2))^3)
+    x(4)
+    -mu*x(3)/((sqrt(x(1)^2 + x(3)^2))^3)];
+
+<span class="keyword">end</span>
+</pre>
+<p class="footer">
+<br>
+<a href="https://www.mathworks.com/products/matlab/">Published with MATLAB&reg; R2026a</a>
+<br>
+</p>
+</div>
+<!--
+##### SOURCE BEGIN #####
+clc
+clear
+close all
+%% Simulating Nonlinear Dynamics
+% givens
+mu = 398600; %km^3/s
+r0 = sqrt(6678^2 + 0^2);
+
+x0 = [6678; 0; 0; r0*sqrt(mu/r0^3)];
+
+% simulate nonlinear dynamics
+tspan = [0 14000];
+options = odeset('RelTol', 1e-10, 'AbsTol', 1e-12);
+[t, x_vec] = ode45(@(t, x) nonlin_dynam(mu, x), tspan, x0, options);
+
+% plot results
+figure(1)
+
+% X coordinate
+subplot(4, 1, 1)
+plot(t, x_vec(:, 1), LineWidth=1.5)
+xlabel("Time (secs)")
+ylabel("X (km)")
+
+% Xdot coordinate
+subplot(4, 1, 2)
+plot(t, x_vec(:, 2), LineWidth=1.5)
+xlabel("Time (secs)")
+ylabel("Xdot (km/s)")
+
+subplot(4, 1, 3)
+plot(t, x_vec(:, 3), LineWidth=1.5)
+xlabel("Time (secs)")
+ylabel("Y (km)")
+
+subplot(4, 1, 4)
+plot(t, x_vec(:, 4), LineWidth=1.5)
+xlabel("Time (secs)")
+ylabel("Ydot (km/s)")
+
+%% Simulating Nonlinear Measurements
+% givens
+Re = 6378; %km
+we = 2*pi/86400; % rad/s
+
+% Simulate observer locations
+Obs_x_pos = zeros(12, length(t)); % vector to hold observer X positions
+Obs_x_vel = zeros(12, length(t)); % vector to hold observer X velocities
+Obs_y_pos = zeros(12, length(t)); % vector to hold observer Y positions
+Obs_y_vel = zeros(12, length(t)); % vector to hold observer Y velocities
+
+theta_0 = zeros(12, 1); % vector to hold initial theta for each observer
+for i = 1:12
+    theta_0(i) = (i - 1)*pi/6;
+    Obs_x_pos(i, :) = Re*cos(theta_0(i) + we*t);
+    Obs_y_pos(i, :) = Re*sin(theta_0(i) + we*t);
+    Obs_x_vel(i, :) = -we* Obs_y_pos(i, :);
+    Obs_y_vel(i, :) = we * Obs_x_pos(i, :);
+end
+
+% simulate measurement data
+rho = zeros(12, length(t)); % vector to store rho measurements
+rho_dot = zeros(12, length(t)); % vector to store rho dot measurements
+phi = zeros(12, length(t)); % vector to store phi dot measurements
+theta = zeros(12, length(t)); % vector to store theta
+vis_ID = zeros(12, length(t)); % vector to store visible station IDS
+
+for i = 1:12
+    for j = 1:length(t)
+        theta(i, j) = atan2(Obs_y_pos(i, j), Obs_x_pos(i, j));
+        phi(i, j) = atan2(x_vec(j, 3)' - Obs_y_pos(i, j), x_vec(j, 1)' - Obs_x_pos(i, j));
+        
+        angle_diff = atan2(sin(phi(i, j) - theta(i, j)), cos(phi(i, j) - theta(i, j)));
+
+        if angle_diff < -pi/2 || angle_diff > pi/2
+            rho(i, j) = NaN;
+            rho_dot(i, j) = NaN;
+            phi(i, j) = NaN; 
+            vis_ID(i, j) = NaN;
+      
+        else
+            rho(i, j) = sqrt((x_vec(j, 1)' - Obs_x_pos(i, j))^2 + (x_vec(j, 3)' - Obs_y_pos(i, j))^2);
+            rho_dot(i, j) = ((x_vec(j, 1)' - Obs_x_pos(i, j))*(x_vec(j, 2)' - Obs_x_vel(i, j)) + (x_vec(j, 3)' - Obs_y_pos(i, j))* (x_vec(j, 4)' - Obs_y_vel(i, j)) )/rho(i,j);
+            vis_ID(i, j) = i;
+        end
+    end
+            
+end
+
+% plot nonlinear measurements
+figure(2)
+
+subplot(4, 1, 1)
+scatter(t, rho)
+xlabel("Time (secs)")
+ylabel("rho(i) (km)")
+
+subplot(4, 1, 2)
+scatter(t, rho_dot)
+xlabel("Time (secs)")
+ylabel("rhodot(i) (km/s)")
+
+subplot(4, 1, 3)
+scatter(t, phi)
+xlabel("Time (secs)")
+ylabel("phi(i) (rads)")
+
+subplot(4, 1, 4)
+scatter(t, vis_ID)
+xlabel("Time (secs)")
+ylabel("Visible Station ID")
+
+ %% Functions
+% function for ode45 to integrate
+function[x_dot] = nonlin_dynam(mu, x)
+
+x_dot = [x(2)
+    -mu*x(1)/((sqrt(x(1)^2 + x(3)^2))^3)
+    x(4)
+    -mu*x(3)/((sqrt(x(1)^2 + x(3)^2))^3)];
+
+end
+
+##### SOURCE END #####
+-->
+</body>
+</html>
