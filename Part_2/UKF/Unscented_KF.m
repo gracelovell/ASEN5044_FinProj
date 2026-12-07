@@ -16,12 +16,14 @@ delT = 10; % [s] % time step for filter
 
 % Time invariant matrices
 
-% Define guess for Q_UKF, will tune later
-% Try using Q_UKF = Qtrue
+% Define guess for Q_UKF
 Q_UKF = Qtrue;
 
 % Om = capital Omega, the DT Jacobian matrix for process noise
 Om = [0 0; delT 0; 0 0; 0 delT]; % time invariant
+
+% Set number of runs to 50 for tuning
+M = 200;
 
 %% Initialize
 
@@ -36,14 +38,12 @@ P_plus = P0_plus; % "P k plus"
 tlength = length(tvec)-1;
 
 % Initialize history matrices
-xhatHist = zeros(4, length(tvec));
-PHist = zeros(4, 4, length(tvec));
-xhatHist(:,1) = xhat_plus;
-PHist(:,:,1) = P_plus;
+xhatHist = zeros(M,4, length(tvec));
+PHist = zeros(M,4, 4, length(tvec));
 % 2 Sigma bounds
-twoSigma = zeros(4, length(tvec));
+twoSigma = zeros(M,4, length(tvec));
 % Number of measurements
-mHist = zeros(200,length(tvec));
+mHist = zeros(M,length(tvec));
 
 % Set options for ode45
 options = odeset('RelTol', 1e-10, 'AbsTol', 1e-12);
@@ -51,9 +51,9 @@ options = odeset('RelTol', 1e-10, 'AbsTol', 1e-12);
 % Initialize error and NEES and NIS quantities
 e_x_j = zeros(4, length(tvec));
 nees = NaN(4, length(tvec));
-e_x = zeros(200,4,length(tvec));
-nis = NaN(200,length(tvec)); 
-nis_per_dim = NaN(200,length(tvec)); % normalized by number of measurements
+e_x = zeros(M,4,length(tvec));
+nis = NaN(M,length(tvec)); 
+nis_per_dim = NaN(M,length(tvec)); % normalized by number of measurements
 
 %% Sigma Point Initialization
 
@@ -96,10 +96,14 @@ end
 
 %% UKF Loop
 
-for j = 1:200
+for j = 1:M
     % Reset values to initial guess
     xhat_plus = xhat0_plus; % "x hat k plus"
     P_plus = P0_plus; % "P k plus"
+
+    xhatHist(j, :, 1)    = xhat0_plus;
+    PHist(j, :, :, 1)    = P0_plus;
+
     
     % Compute initial error and NEES for run j
     e_x_j(:,1) = squeeze(x_truth(j,:,1))' - xhat_plus;
@@ -268,9 +272,9 @@ for j = 1:200
         nees(j,k+1) = (e_x_j(:,k+1)' / (P_plus)) * e_x_j(:,k+1);
 
         % Store state estimate and covariance histories
-        xhatHist(:, k+1) = xhat_plus;
-        PHist(:, :, k+1) = P_plus;
-        twoSigma(:,k+1) = 2*sqrt(diag(P_plus));
+        xhatHist(j,:, k+1) = xhat_plus;
+        PHist(j,:, :, k+1) = P_plus;
+        twoSigma(j,:,k+1) = 2*sqrt(diag(P_plus));
     end
 
     % Store estimation error for run j
@@ -280,10 +284,10 @@ end
 
 nis(:,1) = [];
 
-%% Plot an instance of NEES with bounds
+%% NEES and NIS Tests
 
 % Set bounds
-N = 200;
+N = M;
 err_rate = 0.05; % usually called alpha
 r1 = chi2inv(err_rate/2,N*n)./N;
 r2 = chi2inv(1 - err_rate/2,N*n)./N;
@@ -299,21 +303,21 @@ figure; set(gcf,'DefaultAxesFontSize', 13,'DefaultTextFontSize', 13);
 subplot(2,1,1)
 p1 = plot(tvec,nees, 'o', 'Color', [0.5 0.5 0.5], 'MarkerFaceColor', [0.5 0.5 0.5], 'MarkerSize', 0.1);
 hold on
-p2 = plot(tvec, nees_avg,'Color','blue','LineWidth',2);
-p3 = plot(tvec,expv_nees,':k','LineWidth',2);
-p4 = plot(tvec,r1,'--r');
-plot(tvec,r2,'--r')
+p2 = plot(tvec, nees_avg,'Color','blue','LineWidth',1.5);
+p3 = plot(tvec,expv_nees,':k','LineWidth',1.5);
+p4 = plot(tvec,r1,'--r','LineWidth',1.5);
+plot(tvec,r2,'--r','LineWidth',1.5)
 title('NEES Values Across 200 Runs')
 ylabel('NEES')
 xlabel('Time (s)')
 legend([p1(1), p2, p3, p4],{'Individual Runs NEES','Average NEES','Expected Value','95% Bounds'})
 
 subplot(2,1,2)
-p2 = plot(tvec, nees_avg,'Color','blue');
+p2 = plot(tvec, nees_avg,'Color','blue','LineWidth',1.5);
 hold on
-p3 = plot(tvec,expv_nees,':k','LineWidth',2);
-p4 = plot(tvec,r1,'--r','LineWidth',2);
-plot(tvec,r2,'--r','LineWidth',2)
+p3 = plot(tvec,expv_nees,':k','LineWidth',1.5);
+p4 = plot(tvec,r1,'--r','LineWidth',1.5);
+plot(tvec,r2,'--r','LineWidth',1.5)
 title('Average NEES Value Across 200 Runs')
 ylabel('NEES')
 xlabel('Time (s)')
@@ -334,11 +338,11 @@ nis_avg = mean(nis,1);
 
 % Plot with individual runs to match LKF plots
 figure; set(gcf,'DefaultAxesFontSize', 13,'DefaultTextFontSize', 13);
-subplot(2,1,1)
+subplot(3,1,1)
 p1 = plot(tvec(2:end),nis, 'o', 'Color', [0.5 0.5 0.5], 'MarkerFaceColor', [0.5 0.5 0.5], 'MarkerSize', 0.1);
 hold on
-p2 = plot(tvec(2:end), nis_avg,'Color','blue');
-p3 = plot(tvec(2:end),expv_nis,':k','LineWidth',2);
+p2 = plot(tvec(2:end), nis_avg,'Color','blue','LineWidth',1.5);
+p3 = plot(tvec(2:end),expv_nis,':k','LineWidth',1.5);
 p4 = plot(tvec(2:end),r1_nis,'--r');
 plot(tvec(2:end),r2_nis,'--r')
 title('NIS Values Across 200 Runs')
@@ -346,28 +350,28 @@ ylabel('NIS')
 xlabel('Time (s)')
 legend([p1(1), p2, p3, p4],{'Individual Runs NIS','Average NIS','Expected Value','95% Bounds'})
 
-subplot(2,1,2)
-plot(tvec(2:end), nis_avg,'Color','blue')
+subplot(3,1,2)
+plot(tvec(2:end), nis_avg,'Color','blue','LineWidth',1.5)
 hold on
 plot(tvec(2:end),expv_nis,':k')
-plot(tvec(2:end),r1_nis,'--r','LineWidth',2)
-plot(tvec(2:end),r2_nis,'--r','LineWidth',2)
+plot(tvec(2:end),r1_nis,'--r','LineWidth',1.5)
+plot(tvec(2:end),r2_nis,'--r','LineWidth',1.5)
 title('Average NIS Value Across 200 Runs')
 ylabel('NIS')
 xlabel('Time (s)')
 legend('Average NIS','Expected Value','95% Bounds')
 
-% subplot(3,1,3)
-% plot(tvec(2:end), nis_avg,'Color','blue')
-% hold on
-% plot(tvec(2:end),expv_nis,':k','LineWidth',2)
-% plot(tvec(2:end),r1_nis,'--r')
-% plot(tvec(2:end),r2_nis,'--r')
-% xlim([0 2000])
-% title('Zoomed in: Average NIS Value Per Timestep Across 200 Runs')
-% ylabel('NIS')
-% xlabel('Time (s)')
-% legend('Average NIS','Expected Value','95% Bounds')
+subplot(3,1,3)
+plot(tvec(2:end), nis_avg,'Color','blue','LineWidth',1.5)
+hold on
+plot(tvec(2:end),expv_nis,':k','LineWidth',1.5)
+plot(tvec(2:end),r1_nis,'--r','LineWidth',1.5)
+plot(tvec(2:end),r2_nis,'--r','LineWidth',1.5)
+xlim([0 2000])
+title('Zoomed in: Average NIS Value Per Timestep Across 200 Runs')
+ylabel('NIS')
+xlabel('Time (s)')
+legend('Average NIS','Expected Value','95% Bounds')
 
 %% Need to determine percent of the time that that NIS and NEES exceed their bounds
 
@@ -379,6 +383,8 @@ nees_below = nees_avg < r1;
 nees_below_frac = sum(nees_below)/length(nees_avg)*100;
 fprintf('Percent of NEES Averages Below Bounds:')
 disp(nees_below_frac)
+fprintf('Percent of NEES Averages Outside Bounds:')
+disp(nees_above_frac + nees_below_frac)
 nis_above = nis_avg > r2_nis;
 nis_above_frac = sum(nis_above)/length(nis_avg)*100;
 fprintf('Percent of NIS Averages Above Bounds:')
@@ -387,7 +393,21 @@ nis_below = nis_avg < r1_nis;
 nis_below_frac = sum(nis_below)/length(nis_avg)*100;
 fprintf('Percent of NIS Averages Below Bounds:')
 disp(nis_below_frac)
+fprintf('Percent of NIS Averages Outside Bounds:')
+disp(nis_above_frac + nis_below_frac)
+
+mean_nees_avg = mean(nees_avg);
+fprintf('Overall NEES Average')
+disp(mean_nees_avg)
+mean_nis_avg = mean(nis_avg);
+fprintf('Overall NIS Average')
+disp(mean_nis_avg)
 %% Explanation
+
+% With an error rate of 0.05, or 5%, ~5% of the values should fall outside 
+% of the bounds for NEES and NIS for the filter to be dynamically consistent. 
+% 6.4% of NEES averages fell outside of the bounds, and 4.9% of the NIS averages
+% fell outside of the bounds. Additionally, the  so the filter passed both the NEES and NIS tests.
 % Since the data was simulated with these exact nonlinear dynamics
 % equations, with noise generated using Q_{true}, and sensed with noise
 % generated using R_{true}, using Q_{true} for Q_{UKF} works very well, and
@@ -398,81 +418,97 @@ disp(nis_below_frac)
 % seeing results of the NEES and NIS tests.
 
 %% Typical Run Plots
-% Extract first truth run
-x_truth1 = squeeze(x_truth(1,:,:));
+
+% Determine which run is a good "typical run"
+nees_avg_perrun = mean(nees,2);
+med_nees_avg_perrun = median(nees_avg_perrun);
+[~, typical_run] = min(abs(nees_avg_perrun - med_nees_avg_perrun));
+
+% Extract a certain truth run
+x_truth1 = squeeze(x_truth(94,:,:));
+xhatHist94 = squeeze(xhatHist(94,:,:));
 
 % Plot against first truth run
-figure
+figure; set(gcf,'DefaultAxesFontSize', 13,'DefaultTextFontSize', 13);
+sgtitle('Typical 1400-step Run (Run 94): True States and UKF Estimates')
 subplot(2,2,1)
-plot(tvec,xhatHist(1,:))
+plot(tvec,x_truth1(1,:),'LineWidth',1.5)
 hold on
-plot(tvec,x_truth1(1,:))
-legend('Filtered','Truth')
-title('Filtered X Position')
+plot(tvec,xhatHist94(1,:),'--','LineWidth',1.5)
+legend('Truth','UKF Estimate')
 xlabel('Time (s)')
 ylabel('X Position (km)')
+xlim([0 14000])
 subplot(2,2,2)
-plot(tvec,xhatHist(2,:))
+plot(tvec,x_truth1(2,:),'LineWidth',1.5)
 hold on
-plot(tvec,x_truth1(2,:))
-legend('Filtered','Truth')
-title('Filtered X Velocity')
+plot(tvec,xhatHist94(2,:),'--','LineWidth',1.5)
+legend('Truth','UKF Estimate')
 xlabel('Time (s)')
 ylabel('X Velocity (km/s)')
+xlim([0 14000])
 subplot(2,2,3)
-plot(tvec,xhatHist(3,:))
+plot(tvec,x_truth1(3,:),'LineWidth',1.5)
 hold on
-plot(tvec,x_truth1(3,:))
-legend('Filtered','Truth')
-title('Filtered Y Position')
+plot(tvec,xhatHist94(3,:),'--','LineWidth',1.5)
+legend('Truth','UKF Estimate')
 xlabel('Time (s)')
 ylabel('Y Position (km)')
+xlim([0 14000])
 subplot(2,2,4)
-plot(tvec,xhatHist(4,:))
+plot(tvec,x_truth1(4,:),'LineWidth',1.5)
 hold on
-plot(tvec,x_truth1(4,:))
-legend('Filtered','Truth')
-title('Filtered Y Velocity')
+plot(tvec,xhatHist94(4,:),'--','LineWidth',1.5)
+legend('Truth','UKF Estimate')
 xlabel('Time (s)')
 ylabel('Y Velocity (km)')
+xlim([0 14000])
 
 % Estimation error and 2 sigma bounds
-e_x = x_truth1 - xhatHist;
+e_x94 = squeeze(e_x(94,:,:));
+twoSigma94 = squeeze(twoSigma(94,:,:));
 
-figure
+figure; set(gcf,'DefaultAxesFontSize', 13,'DefaultTextFontSize', 13);
+sgtitle('Typical 1400-step Run (Run 94): UKF Estimation Errors')
 subplot(2,2,1)
-plot(tvec,e_x(1,:))
+plot(tvec,e_x94(1,:),'LineWidth',1.5)
 hold on
-plot(tvec,e_x(1,:) + twoSigma(1,:), '--r')
-plot(tvec,e_x(1,:) - twoSigma(1,:), '--r')
-legend('Estimation Error','2 \sigma Bounds')
-title('UKF Estimation Error, X Position')
+plot(tvec,twoSigma94(1,:), '--r','LineWidth',1.5)
+plot(tvec,- twoSigma94(1,:), '--r','LineWidth',1.5)
+legend('Estimation Error','\pm2\sigma')
 xlabel('Time (s)')
 ylabel('X Position Error (km)')
+xlim([0 14000])
+ylim([-0.5 0.5])
 subplot(2,2,2)
-plot(tvec,e_x(2,:))
+plot(tvec,e_x94(2,:),'LineWidth',1.5)
 hold on
-plot(tvec,e_x(2,:) + twoSigma(2,:), '--r')
-plot(tvec,e_x(2,:) - twoSigma(2,:), '--r')
-legend('Estimation Error','2 \sigma Bounds')
-title('UKF Estimation Error, X Velocity')
+plot(tvec,twoSigma94(2,:), '--r','LineWidth',1.5)
+plot(tvec,- twoSigma94(2,:), '--r','LineWidth',1.5)
+legend('Estimation Error','\pm2\sigma')
 xlabel('Time (s)')
 ylabel('X Velocity Error (km/s)')
+xlim([0 14000])
 subplot(2,2,3)
-plot(tvec,e_x(3,:))
+plot(tvec,e_x94(3,:),'LineWidth',1.5)
 hold on
-plot(tvec,e_x(3,:) + twoSigma(3,:), '--r')
-plot(tvec,e_x(3,:) - twoSigma(3,:), '--r')
-legend('Estimation Error','2 \sigma Bounds')
-title('UKF Estimation Error, Y Position')
+plot(tvec,twoSigma94(3,:), '--r','LineWidth',1.5)
+plot(tvec,- twoSigma94(3,:), '--r','LineWidth',1.5)
+legend('Estimation Error','\pm2\sigma')
 xlabel('Time (s)')
 ylabel('Y Position Error (km)')
+xlim([0 14000])
+ylim([-0.5 0.5])
 subplot(2,2,4)
-plot(tvec,e_x(4,:))
+plot(tvec,e_x94(4,:),'LineWidth',1.5)
 hold on
-plot(tvec,e_x(4,:) + twoSigma(4,:), '--r')
-plot(tvec,e_x(4,:) - twoSigma(4,:), '--r')
-legend('Estimation Error','2 \sigma Bounds')
-title('UKF Estimation Error, Y Velocity')
+plot(tvec, twoSigma94(4,:), '--r','LineWidth',1.5)
+plot(tvec,- twoSigma94(4,:), '--r','LineWidth',1.5)
+legend('Estimation Error','\pm2\sigma')
 xlabel('Time (s)')
 ylabel('Y Velocity Error (km/s)')
+xlim([0 14000])
+
+%% Plot noisy measurements for that typical run
+
+
