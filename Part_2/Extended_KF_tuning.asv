@@ -8,8 +8,8 @@ Qtrue = readmatrix("orb_determ_data_csv\Qtrue.csv");
 Rtrue = readmatrix("orb_determ_data_csv\Rtrue.csv");
 tvec = readmatrix("orb_determ_data_csv\tvec.csv");
 
-load("q4_truth_runs_544.mat"); 
-%load("q4_truth_runs_1400.mat");
+%load("q4_truth_runs_544.mat"); 
+load("q4_truth_runs_1400.mat");
 
 mu = 398600; % [km^3/s^2] gravitational parameter for Earth
 r0 = 6678; % [km] initial/nominal spacecraft distance to Earth's center
@@ -24,93 +24,314 @@ perturb_x0 = [0; 0; 0; 0];
 xhat0_plus = x0 + perturb_x0;
 %Qtrue = 1e4*Qtrue; %Q_EKF
 
-%% Run EKF
-[xhatHist, P_min, P_plus, innovation, S_hist, P_hist] = run_EKF(xhat0_plus, ydata(1, :), tvec, Qtrue, Rtrue);
-
 %% Evaluate with NEES/NIS 
 [nees, nis, ~, nees_avg, nees_lower, nees_upper, nis_avg, nis_lower, nis_upper, nis_expected, M_k, d_k] = evaluate_MC_EKF(x_truth, tvec, Qtrue, 0.05, xhat0_plus, Rtrue, ydata);
 
-%% Plot
+%% Calculate Percent of time NEES exits Bounds
+% Calculate the percentage of epochs outside the NEES confidence bounds
+neesOutsideBounds = (nees_avg < nees_lower) | (nees_avg > nees_upper);
+neesExitPercent = 100 * mean(neesOutsideBounds, 'omitnan');
+fprintf('NEES outside bounds: %.2f%%\n', neesExitPercent);
+
+%% Calculate Percent of time NIS exits Bounds
+% Calculate the percentage of epochs outside the NIS confidence bounds
+valid_epochs = ~isnan(nis_avg);
+nisOutsideBounds = (nis_avg(valid_epochs) < nis_lower(valid_epochs)) | (nis_avg(valid_epochs) > nis_upper(valid_epochs));
+nisExitPercent = 100 * mean(nisOutsideBounds);
+fprintf('NIS outside bounds: %.2f%%\n', nisExitPercent);
+
+%% Plots for a single typical simulation instance (run 139): Noisy ground truth with EKF estimate
+% compute ekf for run 139
+[xhatHist, P_min, P_plus, innovation, S_hist, innovation_val, P_hist, y_vis] = run_EKF(xhat0_plus, ydata(139, :), tvec, Qtrue, Rtrue);
+
+
 % extract truth values
-x_pos = squeeze(x_truth(1, 1, :));
-x_vel = squeeze(x_truth(1, 2, :));
-y_pos = squeeze(x_truth(1, 3, :));
-y_vel = squeeze(x_truth(1, 4, :));
+x_pos = squeeze(x_truth(139, 1, :));
+x_vel = squeeze(x_truth(139, 2, :));
+y_pos = squeeze(x_truth(139, 3, :));
+y_vel = squeeze(x_truth(139, 4, :));
 
-%calculate errors and sigma bounds
-sigma = sqrt(diag(P_plus));
-sigma_x = sigma(1);
-sigma_xv = sigma(2);
-sigma_y = sigma(3);
-sigmayv = sigma(4);
+% define time vector in minutes
+t_1400 = 0:10:14000;
+t_min = t_1400 / 60;
 
-e_x = squeeze(x_truth(1, :, :)) - xhatHist; % position error for typical run
-
-% estimated states and true states for a typical run
+% plot noisy simulated ground truth states with EKF estimate
 figure(1)
-subplot(2,2,1)
-plot(tvec,xhatHist(1,:))
-hold on
-plot(tvec, x_pos)
-title('Filtered X Position')
+title("Typical 1400-step run (run 139): true states and EKF estimates")
 
-subplot(2,2,2)
-plot(tvec,xhatHist(2,:))
+% plot noisy simulated ground truth with EKF estimate for x position
+subplot(2, 2, 1)
+plot(t_min, x_pos, linewidth = 1.5)
 hold on
-plot(tvec, x_vel)
-title('Filtered X Velocity')
+plot(t_min, xhatHist(1, :), "--")
+ylabel("X(km)")
+xlabel("Time (min)")
+legend("Truth", "EKF estimate")
 
-subplot(2,2,3)
-plot(tvec,xhatHist(3,:))
+% plot noisy simulated ground truth with EKF estimate for x velocity
+subplot(2, 2, 2)
+plot(t_min, x_vel, linewidth = 1.5)
 hold on
-plot(tvec, y_pos)
-title('Filtered Y Position')
+plot(t_min, xhatHist(2, :), "--")
+ylabel("X dot (km/s)")
+xlabel("Time (min)")
+legend("Truth", "EKF estimate")
 
-subplot(2,2,4)
-plot(tvec,xhatHist(4,:))
+% plot noisy simulated ground truth with EKF estimate for y position
+subplot(2, 2, 3)
+plot(t_min, y_pos, linewidth = 1.5)
 hold on
-plot(tvec, y_vel)
-title('Filtered Y Velocity')
+plot(t_min, xhatHist(3, :), "--")
+ylabel("Y (km)")
+xlabel("Time (min)")
+legend("Truth", "EKF estimate")
+
+% plot noisy simulated ground truth with EKF estimate for y velocity
+subplot(2, 2, 4)
+plot(t_min, y_vel, linewidth = 1.5)
+hold on
+plot(t_min, xhatHist(4, :), "--")
+ylabel("Y dot (km/s)")
+xlabel("Time (min)")
+legend("Truth", "EKF estimate")
+
+%% Plots for a single typical simulation instance (run 139): Noisy simulated measurements
+
+% Extract measurements for station 1 and station 2 across time steps
+rho_1 = squeeze(y_vis(1, 1, :));
+rhodot_1 = squeeze(y_vis(2, 1, :));
+phi_1 = squeeze(y_vis(3, 1, :));
+id_1 = squeeze(y_vis(4, 1, :));
+
+rho_2 = squeeze(y_vis(1, 2, :));
+rhodot_2 = squeeze(y_vis(2, 2, :));
+phi_2 = squeeze(y_vis(3, 2, :));
+id_2 = squeeze(y_vis(4, 2, :));
+
+% concentrate detections into a single vecor
+t_all = [t_min(:); t_min(:)];
+rho = [rho_1(:); rho_2(:)];
+rhodot = [rhodot_1(:); rhodot_2(:)];
+phi = [phi_1(:); phi_2(:)];
+id = [id_1(:); id_2(:)];
+
+% define plot colors for each station
+colors = lines(12);
+
+figure(2)
+for i = 1:12
+    idx = (id == i); % ignore nan vals
+    
+    % plot noisy rho measurements   
+    subplot(3, 1, 1)
+    hold on
+    scatter(t_all(idx), rho(idx), 12, colors(i, :), 'DisplayName', sprintf('Station %d', i));
+
+    % plot noisy rhodot measurements
+    subplot(3, 1, 2)
+    hold on
+    scatter(t_all(idx), rhodot(idx), 12, colors(i, :), 'DisplayName', sprintf('Station %d', i));
+
+    % plot noisy phi measurements
+    subplot(3, 1, 3)
+    hold on
+    scatter(t_all(idx), phi(idx), 12, colors(i, :), 'DisplayName', sprintf('Station %d', i));
+end
+
+% Label plots
+subplot(3, 1, 1)
+ylabel("\rho (km)")
+legend('NumColumns', 2)
+
+subplot(3, 1, 2)
+ylabel("\rho dot (km/s)")
+
+subplot(3, 1, 3)
+ylabel("\phi (rad)")
+xlabel("Time (min)")
+
+%% Plots for a single typical simulation instance (run 139): EKF state estimation errors with 2 sigma bounds
+% calculate errors and sigma bounds
+sigma = zeros(4, length(tvec));
+% unpack error bounds from P_hist
+for i = 1:length(tvec)
+    sigma(:, i) = sqrt(diag(P_hist(:, :, i)));
+end
+%sigma = sqrt(diag(P_plus));
+e_x = squeeze(x_truth(139, :, :)) - xhatHist; % position error for typical run
 
 % errors for a typical run with 2sigma bounds
-figure(2)
-subplot(2,2,1)
-plot(tvec,e)
-title('Filtered X Position Error')
-
-subplot(2,2,2)
-plot(tvec,xhatHist(2,:) - x_vel')
-title('Filtered X Velocity Error')
-
-subplot(2,2,3)
-plot(tvec,xhatHist(3,:) - y_pos')
-title('Filtered Y Position Error')
-
-subplot(2,2,4)
-plot(tvec, xhatHist(4,:) - y_vel')
-title('Filtered Y Velocity Error')
-
-
-
-%%
 figure(3)
-plot(tvec, nees_avg)
+
+% plot ekf errors and bounds for x position
+subplot(2,2,1)
+plot(t_min,e_x(1, :))
 hold on
+plot(t_min, 2*sigma(1, :), "--", 'Color', 'r')
+plot(t_min, -2*sigma(1, :), "--", 'Color', 'r')
+xlabel("Time (min)")
+ylabel("X error (km)")
+title('X Position Error')
+
+% plot ekf errors and bounds for x velocity
+subplot(2,2,2)
+plot(t_min, e_x(2, :))
+hold on
+plot(t_min, 2*sigma(2, :), "--", 'Color', 'r')
+plot(t_min, -2*sigma(2, :), "--", 'Color', 'r')
+xlabel("Time (min)")
+ylabel("X dot error (km/s)")
+title('X Velocity Error')
+
+% plot ekf errors and bounds for y position
+subplot(2,2,3)
+plot(t_min, e_x(3, :))
+hold on
+plot(t_min, 2*sigma(3, :), "--", 'Color', 'r')
+plot(t_min, -2*sigma(3, :), "--", 'Color', 'r')
+xlabel("Time (min)")
+ylabel("Y error (km)")
+title('Y Position Error')
+
+% plot ekf errors and bounds for y velocity
+subplot(2,2,4)
+plot(t_min, e_x(4, :))
+hold on
+plot(t_min, 2*sigma(4, :), "--", 'Color', 'r')
+plot(t_min, -2*sigma(4, :), "--", 'Color', 'r')
+xlabel("Time (min)")
+ylabel("Y dot error (km/s)")
+title('Y Velocity Error')
+
+%% NESS Plots: Static points from all monte carlo simulations vs time compared to average NEES with bounds
+
+figure(4)
+T_mat = repmat(t_min, size(nees, 1), 1); % 200x 1401 time matrix
+scatter(T_mat(:), nees(:))
+hold on
+plot(t_min, nees_avg)
 yline(nees_upper)
 yline(nees_lower)
+legend("Individual Runs", "Average NEES", "95% Bounds")
+title("Monte Carlo NEES Consistency Test")
 
-%% 
+%% NIS Plots: Static points from all monte carlo simulations vs time compared to average NIS with bounds
+
 figure(5)
-plot(tvec, nis_avg')
+T_mat = repmat(t_min, size(nis, 1), 1);
+scatter(T_mat(:), nis(:))
 hold on
-plot(tvec, nis_lower')
-plot(tvec, nis_upper')
+plot(t_min, nis_avg')
+plot(t_min, nis_lower')
+plot(t_min, nis_upper')
+legend("Individual Runs", "Average NIS", "95% Bounds")
 
 
+
+% % NEES Results
+% figure(3)
+% plot(tvec, nees_avg)
+% hold on
+% yline(nees_upper)
+% yline(nees_lower)
+% 
+% % NIS Results
+% figure(5)
+% plot(tvec, nis_avg')
+% hold on
+% plot(tvec, nis_lower')
+% plot(tvec, nis_upper')
+% 
+
+
+%% Question 6: Impliment EKF to estimate state trajectory for observation data log on canvas
+% Q_EKF, P0+, and perturb_x0 remain the same
+% Load observation data
+load("C:\Users\itsha\OneDrive\Documents\GitHub\ASEN5044_FinProj\Part_2\orbitdeterm_finalproj_KFdata.mat")
+t_min = tvec/60;
+[xhatHist, ~,P_plus, ~, ~, ~, P_hist] = run_EKF(xhat0_plus, ydata, tvec, Qtrue, Rtrue);
+
+
+%% Plot Estimated States and 2 Sigma Bounds 
+% plot EKF estimate with error bounds
+
+sigma = zeros(4, length(tvec));
+% unpack error bounds from P_hist
+for i = 1:length(tvec)
+    sigma(:, i) = sqrt(diag(P_hist(:, :, i)));
+end
+
+figure(6)
+% plot EKF estimate for x position
+subplot(1, 2, 1)
+plot(t_min, xhatHist(1, :))
+ylabel("X(km)")
+xlabel("Time (min)")
+title("EKF Estimate for X")
+
+% plot error bounds for x position
+subplot(1, 2, 2)
+plot(t_min, 2*sigma(1, :),'r' )
+hold on
+plot(t_min, -2*sigma(1, :),'r' )
+ylabel("+- 2 sigma bounds (km)")
+xlabel("Time (min)")
+title("Error Bounds for X")
+
+figure(7)
+% plot EKF estimate for x velocity
+subplot(1, 2, 1)
+plot(t_min, xhatHist(2, :))
+ylabel("X dot (km/s)")
+xlabel("Time (min)")
+title("EKF Estimate for X dot ")
+
+% plot error bounds for x position
+subplot(1, 2, 2)
+plot(t_min, 2*sigma(2, :),'r' )
+hold on
+plot(t_min, -2*sigma(2, :),'r' )
+ylabel("+- 2 sigma bounds (km/s)")
+xlabel("Time (min)")
+title("Error Bounds for X Dot")
+
+figure(8)
+% plot EKF estimate for y position
+subplot(1, 2, 1)
+plot(t_min, xhatHist(3, :))
+ylabel("Y (km)")
+xlabel("Time (min)")
+title("EKF Estimate for Y")
+
+% plot error bounds for y position
+subplot(1, 2, 2)
+plot(t_min, 2*sigma(3, :),'r' )
+hold on
+plot(t_min, -2*sigma(3, :),'r' )
+ylabel("+- 2 sigma bounds (km)")
+xlabel("Time (min)")
+title("Error Bounds for Y")
+
+figure(9)
+% plot EKF estimate for y velocity
+subplot(1, 2, 1)
+plot(t_min, xhatHist(4, :))
+ylabel("Y dot (km/s)")
+xlabel("Time (min)")
+title("EKF Estimate for Y dot ")
+
+% plot error bounds for x position
+subplot(1, 2, 2)
+plot(t_min, 2*sigma(4, :),'r' )
+hold on
+plot(t_min, -2*sigma(4, :),'r' )
+ylabel("+- 2 sigma bounds (km/s)")
+xlabel("Time (min)")
+title("Error Bounds for Y Dot")
 
 %% LOCAL FUNCTIONS
 %% EKF
-function[xhatHist, P_min, P_plus, innovation, S_hist, innovation_val, PHist] = run_EKF(xhat0_plus, ydata, tvec, Qtrue, Rtrue)
+function[xhatHist, P_min, P_plus, innovation, S_hist, innovation_val, PHist, y_vis] = run_EKF(xhat0_plus, ydata, tvec, Qtrue, Rtrue)
     delT = 10; % [s] % time step for filter
     mu = 398600; % [km^3/s^2] gravitational parameter for Earth
     r0 = 6678; % [km] initial/nominal spacecraft distance to Earth's center
@@ -167,6 +388,10 @@ function[xhatHist, P_min, P_plus, innovation, S_hist, innovation_val, PHist] = r
     innovation = zeros(length(tvec), 1); % array to indicate if innovation is computed
     S_hist = cell(length(innovation), 1);
     innovation_val = cell(length(innovation), 1);
+
+    % store [rho; rhodot; phi; station id] 4 (rho, rhodot, phi, id) x 2
+    % (max vis stations) x lengtht
+    y_vis = nan(4, 2, length(tvec));
 
     for k = 1:tlength
         t_k = tvec(k);
@@ -236,6 +461,9 @@ function[xhatHist, P_min, P_plus, innovation, S_hist, innovation_val, PHist] = r
                 y_actual(idx) = y_curr(1:3, m); % [rho; rhodot; phi] for station m
                 st_id  = y_curr(4, m);   % Determine station ID
                 
+                y_vis(:, m, k+1) = [y_actual(idx); st_id];
+
+
                 % Get observer position/velocity for the stations we know
                 % are visible
                 Obs_x_pos_k = Obs_x_pos(st_id, k+1);
@@ -298,7 +526,7 @@ nees = nan(M_run, N_mc+1);
 nis = nan(size(nees));
 
 % number of measurement components per realization
-measurement_dims = zeros(length(M_run), N_mc +1);
+measurement_dims = zeros(M_run, N_mc +1);
 
 for j = 1:M_run
     % run EKF for jth realization
